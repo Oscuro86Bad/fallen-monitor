@@ -80,3 +80,17 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TEST_MESSAGE: ${{ github.event.inputs && (github.event.inputs.test_message || 'false') || 'false' }}
         run: pwsh -NoProfile -File ./wallapop.ps1
+
+      # Il cron di GitHub puo' essere ritardato: il loop interno garantisce ~5 min reali.
+      # Sul repo pubblico i runner standard sono gratuiti, quindi nessun consumo di credito.
+      - name: Loop (next check in ~4 min)
+        env:
+          TRIGGER_TOKEN: ${{ secrets.TRIGGER_TOKEN }}
+        run: |
+          sleep 240
+          curl -s -X POST \
+            -H "Authorization: token $TRIGGER_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/monitor-all.yml/dispatches" \
+            -d '{"ref":"main"}' > /dev/null
+          echo "Prossima verifica programmata."
