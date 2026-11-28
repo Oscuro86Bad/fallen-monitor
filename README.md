@@ -16,3 +16,12 @@ Nessun token è presente nei file. Tutte le credenziali stanno nei Secrets del r
 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `EBAY_CLIENT_ID`, `EBAY_CLIENT_CERT`, `TRIGGER_TOKEN`.
 
 I workflow del repo privato `vinted-lavoro` sono stati disattivati: non servono più e non consumano credito.
+
+## Aggiornamento 2026-11-28
+
+Il workflow ha due job:
+
+- `monitor`: scarica gli script dal repo privato, esegue Vinted/Subito/eBay/Wallapop e salva lo stato in cache.
+- `loop`: parte solo dopo `monitor`, attende ~4 minuti e genera il run successivo con una dispatch. Separandolo dal job dei monitor, la cache viene sempre salvata prima del riavvio.
+
+Il cron `*/5 * * * *` resta come fallback: il ritmo reale e' garantito dal loop (~4-5 minuti). Tutto gira su runner pubblici standard, quindi senza consumo di credito GitHub Actions.
