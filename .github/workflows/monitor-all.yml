@@ -1,0 +1,82 @@
+name: Marketplace Monitor (runner pubblico gratuito)
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_message:
+        description: "Invia un messaggio di TEST a Telegram (Wallapop)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: marketplace-monitor-pubblico
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # I quattro script (e le chiavi $Searches scritte dall'app) restano nel repo
+      # PRIVATO vinted-lavoro: qui li scarichiamo ogni giro. Nessun token nei file.
+      - name: Scarica script e configurazioni dal repo privato
+        env:
+          CONFIG_TOKEN: ${{ secrets.TRIGGER_TOKEN }}
+        run: |
+          set -e
+          for f in vinted.ps1 subito.ps1 ebay.ps1 ebay-monitor.ps1 wallapop.ps1; do
+            curl -fsSL \
+              -H "Authorization: token $CONFIG_TOKEN" \
+              -H "Accept: application/vnd.github.raw+json" \
+              "https://api.github.com/repos/Oscuro86Bad/vinted-lavoro/contents/$f" \
+              -o "$f"
+            echo "scaricato $f ($(wc -c < "$f") byte)"
+          done
+
+      - name: Restore listings state
+        uses: actions/cache@v4
+        with:
+          path: |
+            vinted-state.json
+            subito-state.json
+            ebay-state.json
+            wallapop_state.json
+          key: marketplace-state-${{ github.run_id }}
+          restore-keys: |
+            marketplace-state-
+
+      - name: Vinted
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: pwsh -NoProfile -File ./vinted.ps1
+
+      - name: Subito
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: pwsh -NoProfile -File ./subito.ps1
+
+      - name: eBay
+        continue-on-error: true
+        env:
+          TRIGGER_TOKEN: ${{ secrets.TRIGGER_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
+          EBAY_CLIENT_CERT: ${{ secrets.EBAY_CLIENT_CERT }}
+        run: pwsh -NoProfile -File ./ebay-monitor.ps1
+
+      - name: Wallapop
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TEST_MESSAGE: ${{ github.event.inputs && (github.event.inputs.test_message || 'false') || 'false' }}
+        run: pwsh -NoProfile -File ./wallapop.ps1
